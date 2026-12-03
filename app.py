@@ -41,6 +41,25 @@ def render_frame(state):
     return image
 
 
+def frame_inputs(video, direction):
+    if not video:
+        empty = gr.update(value=None, maximum=None, interactive=False)
+        return empty, empty, gr.update(interactive=False)
+    capture = cv2.VideoCapture(str(video))
+    try:
+        count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) if capture.isOpened() else 0
+    finally:
+        capture.release()
+    if count < 1:
+        raise gr.Error('Could not read the frame count. Choose a readable MP4.')
+    start, end = (count, 1) if direction == 'backward' else (1, count)
+    return (
+        gr.update(value=start, maximum=count, interactive=True),
+        gr.update(value=end, maximum=count, interactive=True),
+        gr.update(interactive=True),
+    )
+
+
 def load_video(video, direction, start, end):
     if not video:
         raise gr.Error('Choose an MP4 first.')
@@ -145,9 +164,9 @@ def build_app():
                 video = gr.File(label='Video', file_types=['.mp4'], type='filepath')
                 direction = gr.Radio(['forward', 'backward'], value='forward', label='Direction')
                 with gr.Row():
-                    start = gr.Number(label='Start frame', precision=0)
-                    end = gr.Number(label='End frame', precision=0)
-                load = gr.Button('Load starting frame')
+                    start = gr.Number(label='Start frame', precision=0, minimum=1, interactive=False)
+                    end = gr.Number(label='End frame', precision=0, minimum=1, interactive=False)
+                load = gr.Button('Load starting frame', interactive=False)
                 mode = gr.Radio(['New grain', 'Include point', 'Exclude point'], value='New grain', label='Click action')
                 grain = gr.Dropdown(label='Grain', choices=[], interactive=False,
                                     info='Click the starting frame in New grain mode to add an entry.')
@@ -161,6 +180,8 @@ def build_app():
         with gr.Accordion('Resume a submitted job', open=False):
             folder = gr.Textbox(label='Tracking folder')
             resume_button = gr.Button('Resume')
+        gr.on([video.change, direction.change], frame_inputs,
+              [video, direction], [start, end, load])
         load.click(load_video, [video, direction, start, end], [state, image, grain, status]).then(
             lambda: 'New grain', outputs=mode
         )
